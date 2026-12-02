@@ -215,7 +215,7 @@ class MarktplaatsConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> MarktplaatsOptionsFlow:
-        return MarktplaatsOptionsFlow()
+        return MarktplaatsOptionsFlow(config_entry)
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -274,9 +274,15 @@ class MarktplaatsOptionsFlow(OptionsFlow):
     wordt alleen herladen met de nieuwe instellingen.
     """
 
+    def __init__(self, config_entry: ConfigEntry) -> None:
+        # Eigen attribuut i.p.v. self.config_entry: die property bestaat pas
+        # sinds HA 2024.12, en zelf zetten is daar juist deprecated. Zo werkt
+        # het op 2024.11 (onze minimumversie) én nieuwer.
+        self._entry = config_entry
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        current = entry_config(self.config_entry)
+        current = entry_config(self._entry)
 
         if user_input is not None:
             # Leeggemaakte optionele velden ontbreken in user_input; expliciet
@@ -285,15 +291,13 @@ class MarktplaatsOptionsFlow(OptionsFlow):
             resolved = await _async_try_validate(self.hass, {**current, **new_options}, errors)
             if resolved is not None:
                 try:
-                    unique_id = await _async_apply_new_unique_id(
-                        self.hass, self.config_entry, resolved
-                    )
+                    unique_id = await _async_apply_new_unique_id(self.hass, self._entry, resolved)
                 except UniqueIdConflict:
                     errors["base"] = "already_configured"
                 else:
-                    if unique_id != self.config_entry.unique_id:
+                    if unique_id != self._entry.unique_id:
                         self.hass.config_entries.async_update_entry(
-                            self.config_entry, unique_id=unique_id
+                            self._entry, unique_id=unique_id
                         )
                     return self.async_create_entry(
                         data={key: resolved.get(key) for key in OPTION_KEYS}
