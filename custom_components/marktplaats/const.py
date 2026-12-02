@@ -67,6 +67,29 @@ DEFAULT_SCAN_INTERVAL_MINUTES = 15
 # geldt altijd, ook als een gebruiker een lagere waarde configureert.
 MIN_SCAN_INTERVAL_MINUTES = 15
 
+# Afremmen bij HTTP 429/5xx (zie coordinator.compute_backoff): zonder
+# Retry-After verdubbelt de wachttijd per mislukte poll (2x, 4x, 8x het
+# normale interval), tot maximaal MAX_BACKOFF_MINUTES. Een Retry-After van
+# Marktplaats wordt gevolgd, maar nooit korter dan het normale interval en
+# nooit langer dan MAX_RETRY_AFTER_MINUTES.
+MAX_BACKOFF_MINUTES = 240
+MAX_RETRY_AFTER_MINUTES = 24 * 60
+
+# Instellingen die via het tandwiel (options flow) aan te passen zijn, zonder
+# de zoekopdracht opnieuw toe te voegen. Zoekterm, postcode en naam lopen via
+# "Opnieuw configureren" (reconfigure).
+OPTION_KEYS: tuple[str, ...] = (
+    CONF_TITLE_ONLY,
+    CONF_RADIUS_KM,
+    CONF_MIN_PRICE,
+    CONF_MAX_PRICE,
+    CONF_CONDITION,
+    CONF_L1_CATEGORY_ID,
+    CONF_L2_CATEGORY_ID,
+    CONF_SCAN_INTERVAL_MINUTES,
+    CONF_NOTIFY_SERVICE,
+)
+
 EVENT_NEW_LISTING = "marktplaats_new_listing"
 
 # De zoek-API geeft nooit meer dan 30 advertenties per verzoek terug.

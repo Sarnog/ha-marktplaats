@@ -84,10 +84,23 @@ voor elk item of elke dienst waar je apart een melding van wilt.
 - **Zoekinterval in minuten** - minimaal 15, wel trager instelbaar. Bij het opslaan wordt
   meteen een test-zoekopdracht uitgevoerd om te controleren dat de combinatie werkt.
 
-Een bestaande zoekopdracht aanpassen kan via **herconfigureren** op de integratie-entry -
-ook zoekterm en filters wijzigen is toegestaan (dat telt dan als een nieuwe
+Een bestaande zoekopdracht aanpassen kan op twee manieren, zonder hem opnieuw toe te
+voegen (de sensor en zijn historie blijven bestaan):
+
+- **Tandwiel (opties)** op de integratie-entry: interval, straal, min-/maximumprijs,
+  conditie, categorieën, "alleen titel" en notify-service.
+- **Herconfigureren**: daarnaast ook zoekterm, postcode en naam.
+
+Wijzig je de zoekcriteria (zoekterm, locatie of filters), dan telt dat als een nieuwe
 zoekopdracht: eerder geziene advertenties worden niet meegenomen, zodat je niet in één
-keer overspoeld wordt met "nieuwe" meldingen voor advertenties die er al stonden).
+keer overspoeld wordt met "nieuwe" meldingen voor advertenties die er al stonden. Alleen
+het interval of de notify-service aanpassen houdt de geziene advertenties wel vast.
+
+Geeft Marktplaats een HTTP 429 (te veel verzoeken) of een 5xx-storing, dan remt de
+integratie zelf af: een `Retry-After` van Marktplaats wordt gevolgd, anders verdubbelt
+de wachttijd per mislukte poll (30, 60, 120 minuten, maximaal 4 uur). Zodra het weer
+lukt, gaat het normale interval weer in. In het log verschijnt één nette regel, geen
+stacktrace.
 
 ### Meldingen ontvangen
 
@@ -277,10 +290,22 @@ or service you want a separate notification for.
 - **Search interval in minutes** - 15 minimum, can be set slower. Saving runs a live test
   search to confirm the combination works.
 
-Edit an existing search via **reconfigure** on the integration entry - changing the
-search term and filters is allowed too (that counts as a new search: previously-seen
-listings aren't carried over, so you don't get flooded with "new" notifications for
-listings that were already there).
+You can edit an existing search in two ways, without adding it again (the sensor and
+its history are kept):
+
+- **Gear icon (options)** on the integration entry: interval, radius, min/max price,
+  condition, categories, "title only" and notify service.
+- **Reconfigure**: also the search term, postcode and name.
+
+Changing the search criteria (term, location or filters) counts as a new search:
+previously-seen listings aren't carried over, so you don't get flooded with "new"
+notifications for listings that were already there. Changing only the interval or notify
+service keeps the seen listings.
+
+When Marktplaats returns HTTP 429 (too many requests) or a 5xx outage, the integration
+backs off by itself: a `Retry-After` from Marktplaats is honoured, otherwise the wait
+doubles per failed poll (30, 60, 120 minutes, up to 4 hours). Once it works again, the
+normal interval resumes. The log shows one clean line, no stack trace.
 
 ### Getting notified
 

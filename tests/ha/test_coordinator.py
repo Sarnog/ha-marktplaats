@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
@@ -103,3 +104,70 @@ async def test_unload(hass: HomeAssistant, mock_fetch: AsyncMock) -> None:
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_429_backs_off_and_recovers_without_stacktrace(
+    hass: HomeAssistant, mock_fetch: AsyncMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = await _setup(hass)
+    coordinator = entry.runtime_data
+    entity_id = next(iter(hass.states.async_entity_ids("sensor")))
+
+    mock_fetch.side_effect = api.MarktplaatsBackoffError(429, None)
+    await _poll(hass)
+    assert coordinator.update_interval == timedelta(minutes=30)
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == "unavailable"
+
+    # Binnen de backoff-tijd wordt Marktplaats niet opnieuw aangeroepen.
+    calls = mock_fetch.call_count
+    await _poll(hass)
+    assert mock_fetch.call_count == calls
+
+    # Tweede 429 op rij: verdubbelen.
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=31))
+    await hass.async_block_till_done()
+    assert coordinator.update_interval == timedelta(minutes=60)
+
+    # Herstel: terug naar het normale interval en de sensor weer beschikbaar.
+    mock_fetch.side_effect = None
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=61))
+    await hass.async_block_till_done()
+    assert coordinator.update_interval == timedelta(minutes=15)
+    assert coordinator.backoff_failures == 0
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == "2"
+
+    assert "HTTP 429" in caplog.text
+    assert "Traceback" not in caplog.text
+
+
+async def test_retry_after_is_respected(hass: HomeAssistant, mock_fetch: AsyncMock) -> None:
+    entry = await _setup(hass)
+
+    mock_fetch.side_effect = api.MarktplaatsBackoffError(429, 2 * 3600)
+    await _poll(hass)
+
+    assert entry.runtime_data.update_interval == timedelta(hours=2)
+
+
+async def test_setup_during_429_loads_without_fast_retries(
+    hass: HomeAssistant, mock_fetch: AsyncMock
+) -> None:
+    mock_fetch.side_effect = api.MarktplaatsBackoffError(503, None)
+
+    entry = await _setup(hass)
+
+    # Geen SETUP_RETRY (dat zou binnen seconden opnieuw proberen), maar
+    # geladen met een niet-beschikbare sensor en een verlengd interval.
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.update_interval == timedelta(minutes=30)
+    entity_id = next(iter(hass.states.async_entity_ids("sensor")))
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == "unavailable"
+
+    mock_fetch.side_effect = None
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=31))
+    await hass.async_block_till_done()
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == "2"
