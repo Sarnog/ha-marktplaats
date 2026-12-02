@@ -15,6 +15,8 @@ from .const import (
     NOMINATIM_URL,
     NOMINATIM_USER_AGENT,
     REQUEST_HEADERS,
+    REQUEST_TIMEOUT,
+    SEARCH_TYPE_SIMILAR,
 )
 
 
@@ -107,8 +109,9 @@ async def fetch_listings(
     Geeft `(listings, total_result_count)` terug. `listings` bevat maximaal
     `limit` items (de nieuwste eerst), maar `total_result_count` is het
     werkelijke totaal aantal treffers - empirisch geverifieerd dat dit veld
-    onafhankelijk is van `limit` (getest met limit=1 t/m 100 op een query met
-    duizenden treffers). Gebruik dus `total_result_count` voor een getoond
+    onafhankelijk is van `limit`. Let op: de API geeft nooit meer dan 30
+    advertenties per keer terug, ook niet bij een hogere `limit` (live
+    geverifieerd 2026-12-02 met limit=50 en 100). Gebruik dus `total_result_count` voor een getoond
     "aantal advertenties", niet `len(listings)`, anders wordt dat bij een
     brede zoekterm ernstig te laag weergegeven (afgekapt op `limit`).
     """
@@ -125,16 +128,58 @@ async def fetch_listings(
         l2_category_id=l2_category_id,
     )
     try:
-        async with session.get(API_URL, params=params, headers=REQUEST_HEADERS) as response:
+        async with session.get(
+            API_URL, params=params, headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT
+        ) as response:
             response.raise_for_status()
             body = await response.json(content_type=None)
-    except aiohttp.ClientError as err:
-        msg = f"Kon geen verbinding maken met Marktplaats: {err}"
+    except (aiohttp.ClientError, TimeoutError) as err:
+        # TimeoutError: geen antwoord binnen REQUEST_TIMEOUT seconden.
+        msg = f"Kon geen verbinding maken met Marktplaats: {err!r}"
+        raise MarktplaatsApiError(msg) from err
+    except ValueError as err:
+        # Geen geldige JSON: meestal een HTML-pagina, zoals een captcha- of
+        # blokkadepagina van Marktplaats (live geverifieerd: dit geeft een
+        # json.JSONDecodeError, een subklasse van ValueError).
+        msg = "Marktplaats gaf geen geldig antwoord (mogelijk een captcha of blokkade)"
         raise MarktplaatsApiError(msg) from err
 
-    listings = body.get("listings", [])
-    total_result_count = body.get("totalResultCount", len(listings))
-    return listings, total_result_count
+    return parse_search_response(body)
+
+
+def parse_search_response(body: Any) -> tuple[list[dict[str, Any]], int]:
+    """Haalt de echte treffers en het totaal uit een zoek-API-antwoord.
+
+    Marktplaats vult een zoekopdracht met weinig of geen treffers aan met
+    "lijkt op"-advertenties (`searchType: "kNN"`) die niet aan de zoekterm
+    voldoen, en telt die ook mee in `totalResultCount` (live geverifieerd
+    2026-12-02: "gazelle chamonix c7" gaf 6x TokenMatch + 4x kNN, totaal 10).
+    Die worden hier weggefilterd, anders levert een onzin-zoekterm toch
+    "nieuwe advertentie"-meldingen op.
+    """
+    if not isinstance(body, dict):
+        msg = "Onverwacht antwoord van Marktplaats (geen JSON-object)"
+        raise MarktplaatsApiError(msg)
+
+    raw_listings = body.get("listings") or []
+    if not isinstance(raw_listings, list):
+        msg = "Onverwacht antwoord van Marktplaats ('listings' is geen lijst)"
+        raise MarktplaatsApiError(msg)
+
+    listings = [
+        item
+        for item in raw_listings
+        if isinstance(item, dict) and item.get("searchType") != SEARCH_TYPE_SIMILAR
+    ]
+    if len(listings) < len(raw_listings):
+        # Marktplaats vult pas aan met kNN als de echte treffers op zijn; die
+        # staan dus allemaal al in deze pagina (we vragen altijd offset 0).
+        return listings, len(listings)
+
+    total = body.get("totalResultCount")
+    if not isinstance(total, int):
+        total = len(listings)
+    return listings, total
 
 
 async def resolve_postcode_from_latlon(
@@ -151,15 +196,17 @@ async def resolve_postcode_from_latlon(
                 "addressdetails": 1,
             },
             headers={"User-Agent": NOMINATIM_USER_AGENT},
+            timeout=REQUEST_TIMEOUT,
         ) as response:
             response.raise_for_status()
             body = await response.json(content_type=None)
-    except aiohttp.ClientError as err:
-        msg = f"Kon de thuislocatie niet omzetten naar een postcode: {err}"
+    except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+        msg = f"Kon de thuislocatie niet omzetten naar een postcode: {err!r}"
         raise PostcodeResolutionError(msg) from err
 
-    postcode = body.get("address", {}).get("postcode")
-    if not postcode:
+    address = body.get("address") if isinstance(body, dict) else None
+    postcode = address.get("postcode") if isinstance(address, dict) else None
+    if not isinstance(postcode, str) or not postcode:
         msg = (
             f"Geen postcode gevonden voor coordinaten ({latitude}, {longitude}). "
             "Vul handmatig een postcode in."
