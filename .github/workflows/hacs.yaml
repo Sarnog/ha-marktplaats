@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Handmatig starten via Actions > Run workflow.
+  workflow_dispatch:
   schedule:
     - cron: "0 0 * * *"
 

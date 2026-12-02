@@ -14,6 +14,7 @@ gebruikt wordt.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -27,9 +28,14 @@ from custom_components.marktplaats.const import API_URL, NOMINATIM_URL
 class _FakeResponse:
     """Bootst aiohttp's async-contextmanager response-object na."""
 
-    def __init__(self, *, status: int = 200, json_data: Any = None) -> None:
+    def __init__(
+        self, *, status: int = 200, json_data: Any = None, json_error: Exception | None = None
+    ) -> None:
         self.status = status
         self._json_data = json_data
+        # Optionele fout die json() gooit, bv. een JSONDecodeError bij een
+        # HTML-captchapagina.
+        self._json_error = json_error
 
     def raise_for_status(self) -> None:
         if self.status >= 400:
@@ -40,6 +46,8 @@ class _FakeResponse:
             )
 
     async def json(self, content_type: str | None = None) -> Any:  # noqa: ARG002
+        if self._json_error is not None:
+            raise self._json_error
         return self._json_data
 
     async def __aenter__(self) -> _FakeResponse:
@@ -210,3 +218,64 @@ async def test_resolve_postcode_from_latlon_missing_postcode_raises() -> None:
 
     with pytest.raises(api.PostcodeResolutionError):
         await api.resolve_postcode_from_latlon(session, 52.3731, 4.8926)
+
+
+async def test_fetch_listings_html_captcha_page_raises_marktplaats_api_error() -> None:
+    # Een captcha- of blokkadepagina is HTML: json() gooit dan een
+    # JSONDecodeError (live geverifieerd). Die moet een MarktplaatsApiError
+    # worden, anders crasht de config flow met "Unknown error".
+    error = json.JSONDecodeError("Expecting value", "<html>", 0)
+    session = _mock_session_get(API_URL, _FakeResponse(json_error=error))
+
+    with pytest.raises(api.MarktplaatsApiError, match="captcha"):
+        await api.fetch_listings(session, "fiets", "1012JS", 25, limit=30)
+
+
+async def test_fetch_listings_timeout_raises_marktplaats_api_error() -> None:
+    session = MagicMock(spec=aiohttp.ClientSession)
+    session.get.side_effect = TimeoutError()
+
+    with pytest.raises(api.MarktplaatsApiError):
+        await api.fetch_listings(session, "fiets", "1012JS", 25, limit=30)
+
+
+@pytest.mark.parametrize("body", [None, [], "tekst", {"listings": "geen lijst"}])
+def test_parse_search_response_rejects_unexpected_shapes(body: Any) -> None:
+    with pytest.raises(api.MarktplaatsApiError):
+        api.parse_search_response(body)
+
+
+def test_parse_search_response_drops_similar_knn_padding() -> None:
+    # Live geverifieerd: weinig echte treffers worden aangevuld met
+    # "lijkt op"-advertenties (searchType kNN), die ook in het totaal zitten.
+    body = {
+        "listings": [
+            {"itemId": "m1", "searchType": "TokenMatch"},
+            {"itemId": "m2", "searchType": "TokenMatch"},
+            {"itemId": "m3", "searchType": "kNN"},
+            {"itemId": "m4", "searchType": "kNN"},
+        ],
+        "totalResultCount": 4,
+    }
+
+    listings, total = api.parse_search_response(body)
+
+    assert [item["itemId"] for item in listings] == ["m1", "m2"]
+    assert total == 2
+
+
+def test_parse_search_response_only_knn_gives_zero() -> None:
+    body = {"listings": [{"itemId": "m1", "searchType": "kNN"}], "totalResultCount": 10}
+
+    listings, total = api.parse_search_response(body)
+
+    assert listings == []
+    assert total == 0
+
+
+async def test_resolve_postcode_non_json_raises_postcode_resolution_error() -> None:
+    error = json.JSONDecodeError("Expecting value", "<html>", 0)
+    session = _mock_session_get(NOMINATIM_URL, _FakeResponse(json_error=error))
+
+    with pytest.raises(api.PostcodeResolutionError):
+        await api.resolve_postcode_from_latlon(session, 52.37, 4.89)

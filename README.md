@@ -50,8 +50,9 @@ aanroept. Zie "Bekende risico's" hieronder.
 
 ### Installatie
 
-**Vereist:** Home Assistant **2024.6** of nieuwer. De integratie gebruikt
-`entry.runtime_data` met een getypeerde config entry, die sinds 2024.6 bestaat.
+**Vereist:** Home Assistant **2024.11** of nieuwer. De integratie gebruikt de
+reconfigure-hulpfuncties van de config flow (`_get_reconfigure_entry`) en
+`config_entry=` in de coordinator, die sinds 2024.11 bestaan.
 
 **Via HACS** (aanbevolen): klik de HACS-badge bovenaan dit bestand, of voeg deze repository
 handmatig toe als **custom repository** in HACS (HACS > drie puntjes > Aangepaste
@@ -136,7 +137,8 @@ Er zijn drie manieren, van simpel naar flexibel:
 3. **Zelf een automation bouwen**, voor volledige controle. Voor elke nieuwe
    advertentie wordt het event `marktplaats_new_listing` gevuurd, met in
    `event_data`: `entry_id`, `query`, `item_id`, `title`, `price_cents`,
-   `price_type`, `url`, `location`, `image_url`.
+   `price_type`, `url`, `location`, `image_url`. `price_cents` is leeg (`None`)
+   als er geen vaste prijs is, bijvoorbeeld bij "Bieden" of "Zie omschrijving".
 
 Daarnaast krijgt elke zoekopdracht een sensor (`sensor.<naam>_advertenties`) met als
 waarde het aantal momenteel matchende advertenties, en als attributen het aantal nieuwe
@@ -243,8 +245,9 @@ risks" below.
 
 ### Installation
 
-**Requires:** Home Assistant **2024.6** or newer. The integration uses
-`entry.runtime_data` with a typed config entry, which exists since 2024.6.
+**Requires:** Home Assistant **2024.11** or newer. The integration uses the
+config flow reconfigure helpers (`_get_reconfigure_entry`) and `config_entry=`
+on the coordinator, which exist since 2024.11.
 
 **Via HACS** (recommended): click the HACS badge at the top of this file, or add this
 repository manually as a **custom repository** in HACS (HACS > three dots > Custom
@@ -327,7 +330,8 @@ There are three ways, from simple to flexible:
 3. **Build your own automation**, for full control. For every new listing, the
    `marktplaats_new_listing` event fires, with in `event_data`: `entry_id`,
    `query`, `item_id`, `title`, `price_cents`, `price_type`, `url`,
-   `location`, `image_url`.
+   `location`, `image_url`. `price_cents` is empty (`None`) when there is no
+   fixed price, for example with "Bieden" (bidding) or "Zie omschrijving".
 
 Each search also gets a sensor (`sensor.<name>_listings`) whose state is the number of
 currently matching listings, with attributes for the number of new listings in the last

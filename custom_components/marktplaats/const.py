@@ -5,6 +5,8 @@ Constants for the Marktplaats integration.
 
 from __future__ import annotations
 
+import aiohttp
+
 DOMAIN = "marktplaats"
 
 API_URL = "https://www.marktplaats.nl/lrp/api/search"
@@ -19,6 +21,10 @@ REQUEST_HEADERS = {
     ),
     "Accept": "application/json",
 }
+# Maximale wachttijd per HTTP-verzoek in seconden.
+REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
+# searchType van "lijkt op"-opvultreffers die niet echt aan de zoekterm voldoen.
+SEARCH_TYPE_SIMILAR = "kNN"
 
 # Marktplaats' interne conditie-attribuut-ID's (empirisch geverifieerd tijdens
 # de PoC: elke waarde geeft alleen advertenties met die exacte conditie terug).
@@ -63,4 +69,12 @@ MIN_SCAN_INTERVAL_MINUTES = 15
 
 EVENT_NEW_LISTING = "marktplaats_new_listing"
 
+# De zoek-API geeft nooit meer dan 30 advertenties per verzoek terug.
 SEARCH_RESULT_LIMIT = 30
+
+# Maximaal aantal bewaarde "geziene" advertentie-ID's per zoekopdracht. Ruim
+# meer dan SEARCH_RESULT_LIMIT, zodat een advertentie die even uit de top-30
+# valt en terugkomt niet opnieuw als "nieuw" gemeld wordt.
+MAX_SEEN_IDS = 1000
+# Aantal recente nieuwe advertenties in het sensor-attribuut.
+MAX_RECENT_NEW_LISTINGS = 5

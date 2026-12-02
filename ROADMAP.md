@@ -25,7 +25,10 @@ wordt wekelijks (elke vrijdag) gecontroleerd.
   advertenties per zoekopdracht terug. Bij een zeer brede zoekterm of een lange periode
   zonder poll (HA uit geweest, netwerkstoring) kunnen advertenties tussen de 30 nieuwste
   doorheen glippen zonder melding. Op te lossen met paginering of een tijdstempel-
-  gebaseerde aanvullende opvraging.
+  gebaseerde aanvullende opvraging. Extra reden: bij een brede zoekterm vullen betaalde
+  dagtoppers een groot deel van de top-30 (live gezien bij "fiets": alle 30).
+- **Backoff bij HTTP 429** via `UpdateFailed(retry_after=…)`, zodat HA bij een
+  rate-limit zelf langer wacht. Vraagt wel een hogere minimale HA-versie.
 - **HA Repair issue bij herhaalde blokkades.** Als Marktplaats herhaaldelijk
   foutmeldingen geeft (mogelijk een IP-blokkade), toon een Repair issue in de HA-UI in
   plaats van alleen een falende sensor en een regel in het log.
@@ -44,9 +47,8 @@ wordt wekelijks (elke vrijdag) gecontroleerd.
 - **Diagnostics-platform** (HA's ingebouwde "download diagnostics") voor eenvoudiger
   troubleshooten, zodat relevante info gedeeld kan worden zonder gevoelige gegevens
   (zoals de postcode) prijs te geven.
-- **Volledige geautomatiseerde testdekking** van config flow, coordinator en sensor via
-  `pytest-homeassistant-custom-component`. Werkt niet op dit Windows-ontwikkelsysteem,
-  maar wel via WSL, een devcontainer of de GitHub Actions CI (Linux-runners).
+- **Options flow** om interval en notify-service te wijzigen zonder de zoekopdracht
+  opnieuw in te stellen.
 
 ### Would have (later, apart traject)
 
@@ -77,7 +79,11 @@ awaiting review by the HACS maintainers; the approval status is checked weekly (
 - **Pagination / limit improvement.** Marktplaats returns at most the 30 newest listings
   per search. With a very broad search term or a long gap without polling (HA down,
   network outage), listings beyond the newest 30 can slip through without a notification.
-  Could be addressed with pagination or an additional timestamp-based fetch.
+  Could be addressed with pagination or an additional timestamp-based fetch. Extra reason:
+  with a broad search term, paid "dagtoppers" fill much of the top 30 (seen live for
+  "fiets": all 30).
+- **Backoff on HTTP 429** via `UpdateFailed(retry_after=…)`, so HA waits longer by itself
+  when rate-limited. Requires a higher minimum HA version.
 - **HA Repair issue on repeated blocking.** If Marktplaats keeps returning errors
   (possibly an IP block), show a Repair issue in the HA UI instead of just a failing
   sensor and a log line.
@@ -96,9 +102,8 @@ awaiting review by the HACS maintainers; the approval status is checked weekly (
 - **A diagnostics platform** (HA's built-in "download diagnostics") for easier
   troubleshooting, so relevant info can be shared without exposing sensitive data (like
   the postcode).
-- **Full automated test coverage** of the config flow, coordinator and sensor via
-  `pytest-homeassistant-custom-component`. Doesn't work on this Windows dev machine, but
-  would via WSL, a devcontainer or the GitHub Actions CI (Linux runners).
+- **Options flow** to change the interval and notify service without reconfiguring the
+  search itself.
 
 ### Would have (later, separate effort)
 

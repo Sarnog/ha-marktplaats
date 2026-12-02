@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-import homeassistant.components.notify as notify
+from homeassistant.components.notify.const import ATTR_DATA, ATTR_MESSAGE, ATTR_TITLE
+from homeassistant.components.notify.const import DOMAIN as NOTIFY_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -29,6 +31,8 @@ from .const import (
     CONF_TITLE_ONLY,
     DOMAIN,
     EVENT_NEW_LISTING,
+    MAX_RECENT_NEW_LISTINGS,
+    MAX_SEEN_IDS,
     SEARCH_RESULT_LIMIT,
 )
 
@@ -48,6 +52,23 @@ class MarktplaatsData:
     total_count: int
     new_listings: list[dict[str, Any]] = field(default_factory=list)
     all_listings: list[dict[str, Any]] = field(default_factory=list)
+    # De laatst gevonden nieuwe advertenties over meerdere polls heen (nieuwste
+    # eerst), zodat het sensor-attribuut niet na elke lege poll leeg raakt.
+    recent_new_listings: list[dict[str, Any]] = field(default_factory=list)
+
+
+def price_cents_or_none(item: dict[str, Any]) -> int | None:
+    """Geeft de vraagprijs in centen, of None als er geen echte prijs is.
+
+    Bij o.a. priceType "SEE_DESCRIPTION" en "FAST_BID" stuurt de API
+    priceCents 0 mee (live geverifieerd 2026-12-02); dat is geen prijs van
+    nul euro, dus dan geven we None terug.
+    """
+    price_info = item.get("priceInfo") or {}
+    price_cents = price_info.get("priceCents")
+    if not isinstance(price_cents, int) or price_cents <= 0:
+        return None
+    return price_cents
 
 
 def _first_image_url(item: dict[str, Any]) -> str | None:
@@ -63,7 +84,7 @@ def _format_price(item: dict[str, Any]) -> str | None:
     # geverifieerd als vaste enum-lijst (zie const.py's CONDITIONS-commentaar
     # voor wat hier wel geverifieerd is), dus alleen de wel-geverifieerde
     # priceCents wordt getoond - liever geen prijs dan een geraden label.
-    price_cents = item.get("priceInfo", {}).get("priceCents")
+    price_cents = price_cents_or_none(item)
     if price_cents is None:
         return None
     return f"€ {price_cents / 100:.2f}".replace(".", ",")
@@ -81,19 +102,19 @@ def _build_notify_payload(item: dict[str, Any]) -> dict[str, Any]:
     de gebruiker vult alleen een servicenaam in).
     """
     price = _format_price(item)
-    location = item.get("location", {}).get("cityName")
+    location = (item.get("location") or {}).get("cityName")
     subtitle = " · ".join(part for part in (price, location) if part)
     url = f"https://link.marktplaats.nl/{item.get('itemId')}"
 
     payload: dict[str, Any] = {
-        notify.ATTR_TITLE: item.get("title"),
-        notify.ATTR_MESSAGE: "\n".join(line for line in (subtitle, url) if line),
+        ATTR_TITLE: item.get("title"),
+        ATTR_MESSAGE: "\n".join(line for line in (subtitle, url) if line),
     }
     data: dict[str, Any] = {"url": url, "clickAction": url}
     image_url = _first_image_url(item)
     if image_url:
         data["image"] = image_url
-    payload[notify.ATTR_DATA] = data
+    payload[ATTR_DATA] = data
     return payload
 
 
@@ -109,13 +130,19 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN}_{entry.entry_id}",
             update_interval=update_interval,
         )
         self.entry = entry
         self._session = async_get_clientsession(hass)
-        self._store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{entry.entry_id}_seen")
-        self._seen_ids: set[str] | None = None
+        self._store: Store[list[str]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}_{entry.entry_id}_seen"
+        )
+        # dict i.p.v. set: behoudt de volgorde waarin ID's gezien zijn, zodat
+        # de oudste ID's weggegooid kunnen worden (zie MAX_SEEN_IDS).
+        self._seen_ids: dict[str, None] | None = None
+        self._recent_new: deque[dict[str, Any]] = deque(maxlen=MAX_RECENT_NEW_LISTINGS)
         # Blijft None totdat de opslag voor het eerst gelezen is; onderscheidt
         # "nooit eerder gepolld" (geen storage-bestand) van "wel eerder
         # gepolld, toen waren er gewoon 0 advertenties" (leeg bestand). Zonder
@@ -124,11 +151,11 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
         # advertenties die er allang stonden.
         self._is_new_search: bool | None = None
 
-    async def _async_load_seen_ids(self) -> set[str]:
+    async def _async_load_seen_ids(self) -> dict[str, None]:
         if self._seen_ids is None:
             stored = await self._store.async_load()
             self._is_new_search = stored is None
-            self._seen_ids = set(stored) if stored else set()
+            self._seen_ids = dict.fromkeys(stored or [])
         return self._seen_ids
 
     async def _async_update_data(self) -> MarktplaatsData:
@@ -162,7 +189,7 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
 
         notify_service = entry_data.get(CONF_NOTIFY_SERVICE)
         for item in new_listings:
-            price_info = item.get("priceInfo", {})
+            price_info = item.get("priceInfo") or {}
             self.hass.bus.async_fire(
                 EVENT_NEW_LISTING,
                 {
@@ -170,23 +197,35 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
                     "query": entry_data[CONF_QUERY],
                     "item_id": item.get("itemId"),
                     "title": item.get("title"),
-                    "price_cents": price_info.get("priceCents"),
+                    "price_cents": price_cents_or_none(item),
                     "price_type": price_info.get("priceType"),
                     "url": f"https://link.marktplaats.nl/{item.get('itemId')}",
-                    "location": item.get("location", {}).get("cityName"),
+                    "location": (item.get("location") or {}).get("cityName"),
                     "image_url": _first_image_url(item),
                 },
             )
             if notify_service:
                 await self._async_notify(notify_service, item)
 
-        seen_ids.update(item["itemId"] for item in listings if item.get("itemId") is not None)
-        await self._store.async_save(sorted(seen_ids))
+        # Nieuwste eerst bewaren voor het sensor-attribuut.
+        self._recent_new.extendleft(reversed(new_listings))
+
+        for item in listings:
+            item_id = item.get("itemId")
+            if item_id is not None:
+                # Opnieuw invoegen zet het ID achteraan (= recent gezien).
+                seen_ids.pop(item_id, None)
+                seen_ids[item_id] = None
+        # Begrens de opslag: alleen de meest recent geziene ID's bewaren.
+        for old_id in list(seen_ids)[: max(len(seen_ids) - MAX_SEEN_IDS, 0)]:
+            del seen_ids[old_id]
+        await self._store.async_save(list(seen_ids))
 
         return MarktplaatsData(
             total_count=total_result_count,
             new_listings=new_listings,
             all_listings=listings,
+            recent_new_listings=list(self._recent_new),
         )
 
     async def _async_notify(self, service_name: str, item: dict[str, Any]) -> None:
@@ -203,7 +242,7 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
         """
         try:
             await self.hass.services.async_call(
-                notify.DOMAIN,
+                NOTIFY_DOMAIN,
                 service_name,
                 _build_notify_payload(item),
                 blocking=True,
