@@ -1,0 +1,38 @@
+name: Release
+
+# Maakt automatisch een GitHub-release zodra de versie in manifest.json op main
+# verandert en de tag nog niet bestaat (HACS gebruikt de releases).
+#
+# Releasetekst: .github/release-notes/vX.Y.Z.md als dat bestand bestaat,
+# anders door GitHub gegenereerde notes.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/marktplaats/manifest.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release aanmaken als de tag nog niet bestaat
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(jq -r .version custom_components/marktplaats/manifest.json)"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "Release $version bestaat al, niets te doen."
+            exit 0
+          fi
+          notes=".github/release-notes/${version}.md"
+          if [ -f "$notes" ]; then
+            gh release create "$version" --target "$GITHUB_SHA" --title "$version" --notes-file "$notes"
+          else
+            gh release create "$version" --target "$GITHUB_SHA" --title "$version" --generate-notes
+          fi
