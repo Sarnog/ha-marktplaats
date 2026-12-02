@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -13,7 +14,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -r requirements_test.txt
+      # Inclusief pytest-homeassistant-custom-component, zodat ook de tests in
+      # tests/ha/ tegen een echte HA-testinstantie draaien.
+      - run: pip install -r requirements_test_ha.txt
       - run: ruff check custom_components/ tests/ poc/
       - run: ruff format --check custom_components/ tests/ poc/
+      - run: mypy --strict custom_components/marktplaats
       - run: pytest tests/ -v

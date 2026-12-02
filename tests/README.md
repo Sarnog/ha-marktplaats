@@ -2,6 +2,16 @@
 
 ## NL
 
+**Update (2026-12-02): echte HA-tests in `tests/ha/`.** Config flow,
+coordinator, events, notify en sensor worden nu wel automatisch getest tegen
+een echte Home Assistant-testinstantie, met
+`pytest-homeassistant-custom-component`. Dat werkt alleen op Linux/macOS (of
+WSL) en draait automatisch in GitHub Actions (`.github/workflows/test.yaml`).
+Op Windows installeer je alleen `requirements_test.txt`; de map `tests/ha/`
+wordt dan vanzelf overgeslagen. Op Linux: `pip install -r requirements_test_ha.txt`
+en daarna `pytest tests/`. De tekst hieronder beschrijft de situatie op
+Windows.
+
 Deze tests draaien op gewone `pytest` + een normale `homeassistant`-package-installatie
 (voor type-imports en om echte Home Assistant API-signaturen te kunnen verifieren),
 maar **niet** tegen een echte draaiende `hass`-testinstantie.
@@ -62,6 +72,15 @@ volledige `pytest-homeassistant-custom-component`-suite gebruiken voor
 config-flow- en coordinator-tests.
 
 ## EN
+
+**Update (2026-12-02): real HA tests in `tests/ha/`.** The config flow,
+coordinator, events, notify and sensor are now tested automatically against
+a real Home Assistant test instance using
+`pytest-homeassistant-custom-component`. That only works on Linux/macOS (or
+WSL) and runs automatically in GitHub Actions (`.github/workflows/test.yaml`).
+On Windows, install only `requirements_test.txt`; `tests/ha/` is then skipped
+automatically. On Linux: `pip install -r requirements_test_ha.txt`, then
+`pytest tests/`. The text below describes the Windows situation.
 
 These tests run on plain `pytest` plus a regular `homeassistant` package
 install (for type imports and to verify real Home Assistant API signatures),

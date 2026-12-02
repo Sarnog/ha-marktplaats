@@ -1,0 +1,6 @@
+# Extra dev-dependencies voor de tests in tests/ha/, die tegen een echte
+# Home Assistant-testinstantie draaien. Alleen Linux/macOS (of WSL): het pakket
+# pytest-homeassistant-custom-component werkt niet op Windows.
+# Installeer met: pip install -r requirements_test_ha.txt
+-r requirements_test.txt
+pytest-homeassistant-custom-component
