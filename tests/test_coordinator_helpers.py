@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
+
 from custom_components.marktplaats.coordinator import (
     MarktplaatsData,
     _build_notify_payload,
     _first_image_url,
     _format_price,
+    price_cents_or_none,
 )
 
 
@@ -79,3 +82,20 @@ def test_build_notify_payload_omits_image_without_picture_but_keeps_url() -> Non
         "clickAction": "https://link.marktplaats.nl/m456",
     }
     assert payload["message"] == "https://link.marktplaats.nl/m456"
+
+
+@pytest.mark.parametrize(
+    "price_info",
+    [
+        {"priceCents": 0, "priceType": "SEE_DESCRIPTION"},
+        {"priceCents": 0, "priceType": "FAST_BID"},
+        {},
+    ],
+)
+def test_price_without_real_amount_is_none(price_info: dict[str, object]) -> None:
+    # Live geverifieerd: bij "Zie omschrijving" en "Bieden" stuurt de API
+    # priceCents 0 mee. Dat mag nooit als "€ 0,00" in een melding komen.
+    item = {"priceInfo": price_info}
+
+    assert price_cents_or_none(item) is None
+    assert _format_price(item) is None

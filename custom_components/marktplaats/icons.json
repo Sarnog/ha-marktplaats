@@ -1,0 +1,9 @@
+{
+  "entity": {
+    "sensor": {
+      "matching_listings": {
+        "default": "mdi:home-search"
+      }
+    }
+  }
+}

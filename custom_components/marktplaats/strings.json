@@ -16,7 +16,10 @@
           "l1_category_id": "Top-level category ID (optional)",
           "l2_category_id": "Sub-category ID (optional)",
           "scan_interval_minutes": "Search interval in minutes (15 minimum)",
-          "notify_service": "Notify service name (optional, e.g. \"mobile_app_phone\", found under Developer Tools > Actions) - sends a push notification with title, price, location and photo for each new listing. Must be a classic per-target notify service; the generic notification entity can't attach a photo."
+          "notify_service": "Notify service name (optional)"
+        },
+        "data_description": {
+          "notify_service": "For example \"mobile_app_phone\", found under Developer Tools > Actions. Sends a push notification with title, price, location and photo for each new listing. Must be a classic per-target notify service; the generic notification entity can't attach a photo."
         }
       },
       "reconfigure": {
@@ -34,17 +37,22 @@
           "l1_category_id": "Top-level category ID (optional)",
           "l2_category_id": "Sub-category ID (optional)",
           "scan_interval_minutes": "Search interval in minutes (15 minimum)",
-          "notify_service": "Notify service name (optional, e.g. \"mobile_app_phone\", found under Developer Tools > Actions) - sends a push notification with title, price, location and photo for each new listing. Must be a classic per-target notify service; the generic notification entity can't attach a photo."
+          "notify_service": "Notify service name (optional)"
+        },
+        "data_description": {
+          "notify_service": "For example \"mobile_app_phone\", found under Developer Tools > Actions. Sends a push notification with title, price, location and photo for each new listing. Must be a classic per-target notify service; the generic notification entity can't attach a photo."
         }
       }
     },
     "error": {
       "cannot_connect": "Could not connect to Marktplaats, or this search returns an error.",
-      "postcode_resolution_failed": "Could not derive a postcode from your Home Assistant home location. Please enter a postcode manually."
+      "postcode_resolution_failed": "Could not derive a postcode from your Home Assistant home location. Please enter a postcode manually.",
+      "already_configured": "This exact search (term + location + filters) already exists.",
+      "min_price_above_max": "The minimum price is higher than the maximum price.",
+      "unknown": "Unexpected error. Check the Home Assistant log for details."
     },
     "abort": {
-      "already_configured": "This exact search (term + location + filters) already exists.",
-      "unique_id_mismatch": "This change turns the search into a different search than the one this entry was originally created for. Add a new search instead."
+      "already_configured": "This exact search (term + location + filters) already exists."
     }
   },
   "selector": {

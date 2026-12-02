@@ -4,15 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceEntryType
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import MarktplaatsConfigEntry, MarktplaatsCoordinator
+from .coordinator import MarktplaatsConfigEntry, MarktplaatsCoordinator, price_cents_or_none
 
 
 async def async_setup_entry(
@@ -35,7 +34,8 @@ class MarktplaatsListingsSensor(CoordinatorEntity[MarktplaatsCoordinator], Senso
 
     _attr_has_entity_name = True
     _attr_translation_key = "matching_listings"
-    _attr_icon = "mdi:home-search"
+    # Icoon staat in icons.json; state_class zorgt voor langetermijnstatistiek.
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, coordinator: MarktplaatsCoordinator, entry: MarktplaatsConfigEntry) -> None:
         super().__init__(coordinator)
@@ -59,9 +59,9 @@ class MarktplaatsListingsSensor(CoordinatorEntity[MarktplaatsCoordinator], Senso
             "latest_new_listings": [
                 {
                     "title": item.get("title"),
-                    "price_cents": item.get("priceInfo", {}).get("priceCents"),
+                    "price_cents": price_cents_or_none(item),
                     "url": f"https://link.marktplaats.nl/{item.get('itemId')}",
                 }
-                for item in data.new_listings[:5]
+                for item in data.recent_new_listings
             ],
         }

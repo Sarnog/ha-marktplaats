@@ -37,6 +37,11 @@ _LOGGER = logging.getLogger(__name__)
 
 CONF_NAME = "name"
 
+
+class InvalidPriceRange(Exception):
+    """Minimumprijs is hoger dan de maximumprijs."""
+
+
 CONDITION_SELECTOR = selector.SelectSelector(
     selector.SelectSelectorConfig(
         options=list(CONDITIONS),
@@ -100,7 +105,7 @@ async def _async_reset_seen_listings(hass: HomeAssistant, entry: ConfigEntry) ->
     gewijzigde zoekcriteria een schone baseline krijgt in plaats van alle
     huidige treffers als "nieuw" te melden.
     """
-    store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{entry.entry_id}_seen")
+    store: Store[list[str]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{entry.entry_id}_seen")
     await store.async_remove()
 
 
@@ -112,6 +117,11 @@ class MarktplaatsConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_validate_and_resolve(self, user_input: dict[str, Any]) -> dict[str, Any]:
         """Vult data aan (postcode-resolutie) en test de zoekopdracht live."""
         data = {k: v for k, v in user_input.items() if k != CONF_NAME}
+
+        min_price = data.get(CONF_MIN_PRICE)
+        max_price = data.get(CONF_MAX_PRICE)
+        if min_price is not None and max_price is not None and min_price > max_price:
+            raise InvalidPriceRange
         session = async_get_clientsession(self.hass)
 
         if notify_service := data.get(CONF_NOTIFY_SERVICE):
@@ -141,16 +151,28 @@ class MarktplaatsConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return data
 
+    async def _async_try_validate(
+        self, user_input: dict[str, Any], errors: dict[str, str]
+    ) -> dict[str, Any] | None:
+        """Valideert de invoer; vult `errors` en geeft None terug bij een fout."""
+        try:
+            return await self._async_validate_and_resolve(user_input)
+        except InvalidPriceRange:
+            errors["base"] = "min_price_above_max"
+        except api.PostcodeResolutionError:
+            errors["base"] = "postcode_resolution_failed"
+        except api.MarktplaatsApiError:
+            errors["base"] = "cannot_connect"
+        except Exception:  # noqa: BLE001 - laatste vangnet, nooit een crash in de UI
+            _LOGGER.exception("Onverwachte fout bij het controleren van de zoekopdracht")
+            errors["base"] = "unknown"
+        return None
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                resolved = await self._async_validate_and_resolve(user_input)
-            except api.PostcodeResolutionError:
-                errors["base"] = "postcode_resolution_failed"
-            except api.MarktplaatsApiError:
-                errors["base"] = "cannot_connect"
-            else:
+            resolved = await self._async_try_validate(user_input, errors)
+            if resolved is not None:
                 await self.async_set_unique_id(_build_unique_id(resolved))
                 self._abort_if_unique_id_configured()
                 title = user_input.get(CONF_NAME) or resolved[CONF_QUERY]
@@ -165,13 +187,8 @@ class MarktplaatsConfigFlow(ConfigFlow, domain=DOMAIN):
         reconfigure_entry = self._get_reconfigure_entry()
 
         if user_input is not None:
-            try:
-                resolved = await self._async_validate_and_resolve(user_input)
-            except api.PostcodeResolutionError:
-                errors["base"] = "postcode_resolution_failed"
-            except api.MarktplaatsApiError:
-                errors["base"] = "cannot_connect"
-            else:
+            resolved = await self._async_try_validate(user_input, errors)
+            if resolved is not None:
                 unique_id = _build_unique_id(resolved)
                 # Let op: geen self._abort_if_unique_id_mismatch() hier. Die
                 # methode is bedoeld voor reauth/reconfigure-flows waar de
