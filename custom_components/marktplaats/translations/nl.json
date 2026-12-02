@@ -49,10 +49,41 @@
       "postcode_resolution_failed": "Kon geen postcode afleiden uit je Home Assistant-thuislocatie. Vul handmatig een postcode in.",
       "already_configured": "Deze exacte zoekopdracht (zoekterm + locatie + filters) bestaat al.",
       "min_price_above_max": "De minimumprijs is hoger dan de maximumprijs.",
-      "unknown": "Onverwachte fout. Kijk in het Home Assistant-logboek voor details."
+      "unknown": "Onverwachte fout. Kijk in het Home Assistant-logboek voor details.",
+      "rate_limited": "Marktplaats vraagt ons even te wachten (te veel verzoeken of een tijdelijke storing). Probeer het later opnieuw."
     },
     "abort": {
-      "already_configured": "Deze exacte zoekopdracht (zoekterm + locatie + filters) bestaat al."
+      "already_configured": "Deze exacte zoekopdracht (zoekterm + locatie + filters) bestaat al.",
+      "reconfigure_successful": "De zoekopdracht is bijgewerkt."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Instellingen zoekopdracht",
+        "description": "Pas het interval, de prijs en de filters van deze zoekopdracht aan. De historie blijft bewaard. Zoekterm, postcode of naam wijzig je via \"Opnieuw configureren\".",
+        "data": {
+          "title_only": "Alleen in de titel zoeken (standaard: ook in de advertentietekst)",
+          "radius_km": "Straal in km",
+          "min_price": "Minimumprijs in euro (optioneel)",
+          "max_price": "Maximumprijs in euro (optioneel)",
+          "condition": "Conditie (optioneel)",
+          "l1_category_id": "Hoofdcategorie-ID (optioneel)",
+          "l2_category_id": "Subcategorie-ID (optioneel)",
+          "scan_interval_minutes": "Zoekinterval in minuten (minimaal 15)",
+          "notify_service": "Notify-servicenaam (optioneel)"
+        },
+        "data_description": {
+          "notify_service": "Bijvoorbeeld \"mobile_app_telefoon\", te vinden via Ontwikkelaarstools > Acties. Stuurt een pushmelding met titel, prijs, locatie en foto bij elke nieuwe advertentie. Moet een klassieke, per-doel notify-service zijn; de generieke notificatie-entity kan geen foto bijvoegen."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Kan geen verbinding maken met Marktplaats, of deze zoekopdracht levert een foutmelding op.",
+      "already_configured": "Deze exacte zoekopdracht (zoekterm + locatie + filters) bestaat al.",
+      "min_price_above_max": "De minimumprijs is hoger dan de maximumprijs.",
+      "unknown": "Onverwachte fout. Kijk in het Home Assistant-logboek voor details.",
+      "rate_limited": "Marktplaats vraagt ons even te wachten (te veel verzoeken of een tijdelijke storing). Probeer het later opnieuw."
     }
   },
   "selector": {

@@ -15,6 +15,7 @@ gebruikt wordt.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -29,9 +30,15 @@ class _FakeResponse:
     """Bootst aiohttp's async-contextmanager response-object na."""
 
     def __init__(
-        self, *, status: int = 200, json_data: Any = None, json_error: Exception | None = None
+        self,
+        *,
+        status: int = 200,
+        json_data: Any = None,
+        json_error: Exception | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         self.status = status
+        self.headers = headers or {}
         self._json_data = json_data
         # Optionele fout die json() gooit, bv. een JSONDecodeError bij een
         # HTML-captchapagina.
@@ -195,10 +202,54 @@ async def test_fetch_listings_missing_total_result_count_falls_back_to_len_listi
 
 @pytest.mark.asyncio
 async def test_fetch_listings_http_error_raises_marktplaats_api_error() -> None:
-    session = _mock_session_get(API_URL, _FakeResponse(status=503))
+    session = _mock_session_get(API_URL, _FakeResponse(status=404))
 
-    with pytest.raises(api.MarktplaatsApiError):
+    with pytest.raises(api.MarktplaatsApiError) as exc_info:
         await api.fetch_listings(session, "televisie", "1012JS", 25, limit=30)
+    # 404 is geen reden om af te remmen: gewone fout, geen backoff.
+    assert not isinstance(exc_info.value, api.MarktplaatsBackoffError)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "headers", "retry_after"),
+    [
+        (429, {"Retry-After": "120"}, 120.0),
+        (429, {}, None),
+        (503, {"Retry-After": "onzin"}, None),
+        (500, {}, None),
+    ],
+)
+async def test_fetch_listings_429_and_5xx_raise_backoff_error(
+    status: int, headers: dict[str, str], retry_after: float | None
+) -> None:
+    session = _mock_session_get(API_URL, _FakeResponse(status=status, headers=headers))
+
+    with pytest.raises(api.MarktplaatsBackoffError) as exc_info:
+        await api.fetch_listings(session, "televisie", "1012JS", 25, limit=30)
+
+    assert exc_info.value.status == status
+    assert exc_info.value.retry_after == retry_after
+    # Blijft een MarktplaatsApiError, zodat bestaande except-blokken werken.
+    assert isinstance(exc_info.value, api.MarktplaatsApiError)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("  90 ", 90.0),
+        ("Wed, 02 Dec 2026 12:10:00 GMT", 600.0),
+        ("Wed, 02 Dec 2026 11:00:00 GMT", 0.0),  # datum in het verleden
+        ("geen datum", None),
+        ("-5", None),
+    ],
+)
+def test_parse_retry_after(value: str | None, expected: float | None) -> None:
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+
+    assert api.parse_retry_after(value, now) == expected
 
 
 @pytest.mark.asyncio

@@ -48,12 +48,17 @@ class MarktplaatsListingsSensor(CoordinatorEntity[MarktplaatsCoordinator], Senso
         )
 
     @property
-    def native_value(self) -> int:
+    def native_value(self) -> int | None:
+        # data is None als de eerste poll mislukte door een 429/5xx-backoff.
+        if self.coordinator.data is None:
+            return None
         return self.coordinator.data.total_count
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
+        if data is None:
+            return {}
         return {
             "new_listings_last_poll": len(data.new_listings),
             "latest_new_listings": [

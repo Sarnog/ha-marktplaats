@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 
 from custom_components.marktplaats.coordinator import (
@@ -9,6 +11,7 @@ from custom_components.marktplaats.coordinator import (
     _build_notify_payload,
     _first_image_url,
     _format_price,
+    compute_backoff,
     price_cents_or_none,
 )
 
@@ -99,3 +102,33 @@ def test_price_without_real_amount_is_none(price_info: dict[str, object]) -> Non
 
     assert price_cents_or_none(item) is None
     assert _format_price(item) is None
+
+
+NORMAL = timedelta(minutes=15)
+
+
+@pytest.mark.parametrize(
+    ("failures", "minutes"),
+    [(1, 30), (2, 60), (3, 120), (4, 240), (5, 240), (100, 240)],
+)
+def test_compute_backoff_exponential_with_cap(failures: int, minutes: int) -> None:
+    assert compute_backoff(NORMAL, failures, None) == timedelta(minutes=minutes)
+
+
+def test_compute_backoff_follows_retry_after() -> None:
+    assert compute_backoff(NORMAL, 1, 3600) == timedelta(hours=1)
+
+
+def test_compute_backoff_retry_after_never_faster_than_normal_interval() -> None:
+    # Retry-After van 10 seconden: toch niet vaker dan het minimuminterval.
+    assert compute_backoff(NORMAL, 1, 10) == NORMAL
+
+
+def test_compute_backoff_retry_after_is_capped() -> None:
+    assert compute_backoff(NORMAL, 1, 7 * 24 * 3600) == timedelta(hours=24)
+
+
+def test_compute_backoff_cap_never_below_long_normal_interval() -> None:
+    # Iemand met een interval van 8 uur wordt door de cap niet sneller.
+    eight_hours = timedelta(hours=8)
+    assert compute_backoff(eight_hours, 3, None) == eight_hours
