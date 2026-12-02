@@ -11,6 +11,8 @@ on:
 
 jobs:
   validate:
+    # Unieke checknaam, verplicht gesteld in de ruleset op main.
+    name: HACS
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
