@@ -5,6 +5,8 @@ Async client for the (unofficial) Marktplaats search API.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import aiohttp
@@ -24,8 +26,55 @@ class MarktplaatsApiError(Exception):
     """Raised when the Marktplaats search request fails."""
 
 
+class MarktplaatsBackoffError(MarktplaatsApiError):
+    """Marktplaats vraagt ons (tijdelijk) minder vaak te zoeken.
+
+    Raised on HTTP 429 (te veel verzoeken) and 5xx (storing aan hun kant).
+    `retry_after` is the server's Retry-After in seconds, or None if absent.
+    """
+
+    def __init__(self, status: int, retry_after: float | None) -> None:
+        self.status = status
+        self.retry_after = retry_after
+        if status == HTTP_TOO_MANY_REQUESTS:
+            reason = "Marktplaats meldt te veel verzoeken (HTTP 429)"
+        else:
+            reason = f"Storing bij Marktplaats (HTTP {status})"
+        super().__init__(reason)
+
+
 class PostcodeResolutionError(Exception):
     """Raised when a Home Assistant location cannot be resolved to a postcode."""
+
+
+HTTP_TOO_MANY_REQUESTS = 429
+
+
+def is_backoff_status(status: int) -> bool:
+    """429 en 5xx: niet meteen opnieuw proberen, maar even wachten."""
+    return status == HTTP_TOO_MANY_REQUESTS or 500 <= status <= 599
+
+
+def parse_retry_after(value: str | None, now: datetime | None = None) -> float | None:
+    """Zet een Retry-After-header om naar seconden (None als die ontbreekt/ongeldig is).
+
+    De header mag volgens RFC 9110 een aantal seconden zijn ("120") of een
+    HTTP-datum ("Wed, 02 Dec 2026 12:00:00 GMT"). Een datum in het verleden
+    geeft 0.
+    """
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        moment = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if moment.tzinfo is None:
+        # Een HTTP-datum is altijd GMT; zonder tijdzone dus UTC aannemen.
+        moment = moment.replace(tzinfo=UTC)
+    return max((moment - (now or datetime.now(UTC))).total_seconds(), 0.0)
 
 
 def _price_to_cents(price: float | None) -> str:
@@ -131,6 +180,12 @@ async def fetch_listings(
         async with session.get(
             API_URL, params=params, headers=REQUEST_HEADERS, timeout=REQUEST_TIMEOUT
         ) as response:
+            if is_backoff_status(response.status):
+                # Eerst afvangen, vóór raise_for_status: dan weet de coordinator
+                # dat hij moet afremmen, en hoe lang (Retry-After).
+                raise MarktplaatsBackoffError(
+                    response.status, parse_retry_after(response.headers.get("Retry-After"))
+                )
             response.raise_for_status()
             body = await response.json(content_type=None)
     except (aiohttp.ClientError, TimeoutError) as err:

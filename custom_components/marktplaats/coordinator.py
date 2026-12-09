@@ -31,7 +31,9 @@ from .const import (
     CONF_TITLE_ONLY,
     DOMAIN,
     EVENT_NEW_LISTING,
+    MAX_BACKOFF_MINUTES,
     MAX_RECENT_NEW_LISTINGS,
+    MAX_RETRY_AFTER_MINUTES,
     MAX_SEEN_IDS,
     SEARCH_RESULT_LIMIT,
 )
@@ -40,6 +42,34 @@ _LOGGER = logging.getLogger(__name__)
 STORAGE_VERSION = 1
 
 type MarktplaatsConfigEntry = ConfigEntry["MarktplaatsCoordinator"]
+
+
+def entry_config(entry: ConfigEntry[Any]) -> dict[str, Any]:
+    """De actuele instellingen van een zoekopdracht: data, aangevuld met options.
+
+    Options (het tandwiel) winnen van data. De options flow slaat altijd álle
+    OPTION_KEYS op, ook leeggemaakte velden als None, zodat een gewiste
+    maximumprijs niet stilletjes terugkomt uit data.
+    """
+    return {**entry.data, **entry.options}
+
+
+def compute_backoff(
+    normal_interval: timedelta, failures: int, retry_after: float | None
+) -> timedelta:
+    """Wachttijd tot de volgende poll na `failures` keer achter elkaar 429/5xx.
+
+    Met Retry-After: die waarde volgen, maar nooit sneller dan het normale
+    interval (dat minimum is een harde afspraak, zie const.py) en nooit langer
+    dan MAX_RETRY_AFTER_MINUTES. Zonder: exponentieel (2x, 4x, 8x het normale
+    interval), begrensd op MAX_BACKOFF_MINUTES.
+    """
+    if retry_after is not None:
+        wait = min(timedelta(seconds=retry_after), timedelta(minutes=MAX_RETRY_AFTER_MINUTES))
+        return max(wait, normal_interval)
+    cap = max(timedelta(minutes=MAX_BACKOFF_MINUTES), normal_interval)
+    # Exponent begrenzen, zodat 2**failures niet onnodig groot wordt.
+    return min(normal_interval * (1 << min(failures, 16)), cap)
 
 
 @dataclass
@@ -135,6 +165,14 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
             update_interval=update_interval,
         )
         self.entry = entry
+        # Het ingestelde interval; update_interval zelf wordt tijdelijk
+        # verhoogd zolang Marktplaats ons afremt (zie compute_backoff).
+        self.normal_interval = update_interval
+        # Instellingen waarmee deze coordinator draait; de update-listener in
+        # __init__.py herlaadt alleen als die echt veranderd zijn.
+        self.config_snapshot = (entry.title, entry_config(entry))
+        # Aantal polls op rij dat met 429/5xx mislukte; 0 = geen backoff.
+        self.backoff_failures = 0
         self._session = async_get_clientsession(hass)
         self._store: Store[list[str]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}_{entry.entry_id}_seen"
@@ -161,7 +199,7 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
     async def _async_update_data(self) -> MarktplaatsData:
         seen_ids = await self._async_load_seen_ids()
 
-        entry_data = self.entry.data
+        entry_data = entry_config(self.entry)
         try:
             listings, total_result_count = await api.fetch_listings(
                 self._session,
@@ -176,8 +214,22 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
                 l1_category_id=entry_data.get(CONF_L1_CATEGORY_ID),
                 l2_category_id=entry_data.get(CONF_L2_CATEGORY_ID),
             )
+        except api.MarktplaatsBackoffError as err:
+            self.backoff_failures += 1
+            self.update_interval = compute_backoff(
+                self.normal_interval, self.backoff_failures, err.retry_after
+            )
+            minutes = round(self.update_interval.total_seconds() / 60)
+            # UpdateFailed geeft één nette logregel (geen stacktrace); de
+            # coordinator logt pas weer als het herstelt.
+            raise UpdateFailed(f"{err}; volgende poging over {minutes} minuten") from err
         except api.MarktplaatsApiError as err:
+            self._reset_backoff()
             raise UpdateFailed(str(err)) from err
+
+        if self.backoff_failures:
+            _LOGGER.info("Marktplaats reageert weer normaal voor '%s'", entry_data[CONF_QUERY])
+        self._reset_backoff()
 
         if self._is_new_search:
             # Eerste poll ooit voor deze zoekopdracht: dit is de baseline,
@@ -227,6 +279,10 @@ class MarktplaatsCoordinator(DataUpdateCoordinator[MarktplaatsData]):
             all_listings=listings,
             recent_new_listings=list(self._recent_new),
         )
+
+    def _reset_backoff(self) -> None:
+        self.backoff_failures = 0
+        self.update_interval = self.normal_interval
 
     async def _async_notify(self, service_name: str, item: dict[str, Any]) -> None:
         """Stuurt een pushmelding voor één nieuwe advertentie.

@@ -49,7 +49,10 @@ en de event-naam. Geen logica.
 
 ### config_flow.py — Configuratie
 
-De stappen voor toevoegen en herconfigureren. Lost de postcode op (indien leeg) en
+De stappen voor toevoegen en herconfigureren, plus de options flow (het tandwiel) voor
+de instellingen in `OPTION_KEYS`. De actuele instellingen zijn altijd
+`entry_config(entry)` = data aangevuld met options; herconfigureren schrijft alles naar
+data en maakt de options leeg. Lost de postcode op (indien leeg) en
 voert bij opslaan een live testopvraag uit om de combinatie te valideren.
 `_build_unique_id()` maakt een stabiele identifier zodat een identieke zoekopdracht
 niet twee keer kan bestaan, maar varianten (andere filters) wel apart mogen. Bij een
@@ -66,12 +69,17 @@ het `marktplaats_new_listing`-event en stuurt hij — als er een notify-service 
 ingesteld — een pushmelding via `_build_notify_payload` (titel, prijs, locatie, link,
 foto; zowel `url` als `clickAction` zodat tikken op iOS én Android de advertentie opent).
 Een mislukte melding wordt alleen gelogd; een mislukte fetch wordt `UpdateFailed`.
+Bij HTTP 429/5xx (`MarktplaatsBackoffError`) verhoogt hij tijdelijk `update_interval`
+volgens `compute_backoff()` (Retry-After, anders exponentieel met bovengrens) en zet
+hij het na een geslaagde poll terug.
 
 ### __init__.py — Setup
 
 `async_setup_entry` maakt de coordinator, doet de eerste refresh, zet 'm in
 `entry.runtime_data` en forward naar het sensor-platform; `async_unload_entry` ontlaadt.
-Het enige platform is `sensor`.
+Het enige platform is `sensor`. Mislukt de eerste refresh door een 429/5xx-backoff, dan
+start de entry toch (sensor "niet beschikbaar") in plaats van HA's snelle
+setup-retries. Een update-listener herlaadt de entry als titel of instellingen wijzigen.
 
 ### sensor.py — Entiteiten
 
@@ -148,7 +156,9 @@ No logic.
 
 ### config_flow.py — Configuration
 
-The add and reconfigure steps. Resolves the postcode (when left empty) and runs a live
+The add and reconfigure steps, plus the options flow (gear icon) for the settings in
+`OPTION_KEYS`. The effective settings are always `entry_config(entry)` = data overlaid
+with options; reconfigure writes everything to data and clears the options. Resolves the postcode (when left empty) and runs a live
 test fetch on save to validate the combination. `_build_unique_id()` produces a stable
 identifier so an identical search cannot exist twice, while variants (different filters)
 may coexist. On a real criteria change the "seen listings" storage is cleared so the next
@@ -163,13 +173,17 @@ the seen item IDs per config entry in a `Store` (distinguishing "never polled" f
 if a notify service is configured — sends a push via `_build_notify_payload` (title,
 price, location, link, photo; both `url` and `clickAction` so tapping opens the listing on
 iOS and Android). A failed notification is only logged; a failed fetch becomes
-`UpdateFailed`.
+`UpdateFailed`. On HTTP 429/5xx (`MarktplaatsBackoffError`) it temporarily raises
+`update_interval` per `compute_backoff()` (Retry-After, else exponential with a cap) and
+restores it after a successful poll.
 
 ### __init__.py — Setup
 
 `async_setup_entry` creates the coordinator, does the first refresh, stores it in
 `entry.runtime_data` and forwards to the sensor platform; `async_unload_entry` unloads.
-The only platform is `sensor`.
+The only platform is `sensor`. If the first refresh fails with a 429/5xx backoff, the
+entry still loads (sensor "unavailable") instead of using HA's fast setup retries. An
+update listener reloads the entry when the title or settings change.
 
 ### sensor.py — Entities
 
