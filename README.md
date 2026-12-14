@@ -19,7 +19,7 @@ Een integratie voor Home Assistant om structureel naar items of diensten te zoek
 <table>
   <tr>
     <td>Integratie toevoegen:</td>
-    <td><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Sarnog&amp;repository=ha-marktplaats&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open a repository inside the Home Assistant Community Store."></a></td>
+    <td><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Sarnog&amp;repository=ha-marktplaats&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open this repository in the Marketplace (or HACS on Home Assistant 2026.10 and older)."></a></td>
   </tr>
   <tr>
     <td>Blueprint (Android):</td>
@@ -31,7 +31,7 @@ Een integratie voor Home Assistant om structureel naar items of diensten te zoek
   </tr>
 </table>
 
-**Te installeren via HACS als custom repository, of handmatig - zie [Installatie](#installatie).**
+**Te installeren via de Marketplace (HA 2026.11+) of HACS als custom repository, of handmatig - zie [Installatie](#installatie).**
 
 ### Wat doet dit
 
@@ -54,9 +54,14 @@ aanroept. Zie "Bekende risico's" hieronder.
 reconfigure-hulpfuncties van de config flow (`_get_reconfigure_entry`) en
 `config_entry=` in de coordinator, die sinds 2024.11 bestaan.
 
-**Via HACS** (aanbevolen): klik de HACS-badge bovenaan dit bestand, of voeg deze repository
-handmatig toe als **custom repository** in HACS (HACS > drie puntjes > Aangepaste
-repositories > deze GitHub-URL, categorie "Integratie").
+**Via de Marketplace of HACS** (aanbevolen): klik de badge "Integratie toevoegen" bovenaan
+dit bestand. Die opent op HA 2026.11 en nieuwer de Marketplace en op oudere versies HACS.
+Of voeg deze repository handmatig toe:
+
+- **HA 2026.11 en nieuwer:** **Instellingen > Marketplace > Add from link**, vul
+  `Sarnog/ha-marktplaats` in en kies **Add**.
+- **HA 2026.10 en ouder:** als **custom repository** in HACS (HACS > drie puntjes >
+  Aangepaste repositories > deze GitHub-URL, categorie "Integratie").
 
 **Handmatig**, als alternatief:
 
@@ -227,7 +232,7 @@ A Home Assistant integration for structurally searching for items or services on
 <table>
   <tr>
     <td>Add integration:</td>
-    <td><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Sarnog&amp;repository=ha-marktplaats&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open a repository inside the Home Assistant Community Store."></a></td>
+    <td><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Sarnog&amp;repository=ha-marktplaats&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open this repository in the Marketplace (or HACS on Home Assistant 2026.10 and older)."></a></td>
   </tr>
   <tr>
     <td>Blueprint (Android):</td>
@@ -239,7 +244,7 @@ A Home Assistant integration for structurally searching for items or services on
   </tr>
 </table>
 
-**Install via HACS as a custom repository, or manually - see [Installation](#installation).**
+**Install via the Marketplace (HA 2026.11+) or HACS as a custom repository, or manually - see [Installation](#installation).**
 
 ### What this does
 
@@ -262,9 +267,14 @@ risks" below.
 config flow reconfigure helpers (`_get_reconfigure_entry`) and `config_entry=`
 on the coordinator, which exist since 2024.11.
 
-**Via HACS** (recommended): click the HACS badge at the top of this file, or add this
-repository manually as a **custom repository** in HACS (HACS > three dots > Custom
-repositories > this GitHub URL, category "Integration").
+**Via the Marketplace or HACS** (recommended): click the "Add integration" badge at the
+top of this file. On HA 2026.11 and newer it opens the Marketplace, on older versions HACS.
+Or add this repository manually:
+
+- **HA 2026.11 and newer:** **Settings > Marketplace > Add from link**, enter
+  `Sarnog/ha-marktplaats` and select **Add**.
+- **HA 2026.10 and older:** as a **custom repository** in HACS (HACS > three dots >
+  Custom repositories > this GitHub URL, category "Integration").
 
 **Manually**, as an alternative:
 
