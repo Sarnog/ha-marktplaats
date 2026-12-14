@@ -1,7 +1,7 @@
 name: Release
 
 # Maakt automatisch een GitHub-release zodra de versie in manifest.json op main
-# verandert en de tag nog niet bestaat (HACS gebruikt de releases).
+# verandert en de tag nog niet bestaat (de Marketplace/HACS gebruikt de releases).
 #
 # Releasetekst: .github/release-notes/vX.Y.Z.md als dat bestand bestaat,
 # anders door GitHub gegenereerde notes.
